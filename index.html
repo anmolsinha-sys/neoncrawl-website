@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>NeonCrawl | Production-Level Data Extraction</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+        :root{
+            --bg:#05000a;--surface:rgba(15,5,30,0.7);
+            --border:rgba(0,255,200,0.08);
+            --text:#e0f0ff;--dim:#7a8ba8;--muted:#3a4a60;
+            --neon:#00ffcc;--neon2:#ff2d95;--neon3:#7b61ff;
+            --cyan:#00e5ff;--pink:#ff2d95;--purple:#b44dff;
+        }
+        html{scroll-behavior:smooth}
+        body{font-family:'Space Grotesk',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+        /* ===== GLOBAL SCANLINE OVERLAY ===== */
+        body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);opacity:.4}
+
+        /* ===== CANVAS ===== */
+        #matrixCanvas{position:fixed;inset:0;z-index:0;opacity:0.1;pointer-events:none}
+        #particleCanvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+        /* ===== NEON SVG ICON SYSTEM ===== */
+        .neon-icon{width:48px;height:48px;position:relative;display:flex;align-items:center;justify-content:center}
+        .neon-icon svg{width:28px;height:28px;filter:drop-shadow(0 0 6px var(--neon)) drop-shadow(0 0 12px var(--neon));animation:iconPulse 3s ease-in-out infinite}
+        .neon-icon.pink svg{filter:drop-shadow(0 0 6px var(--pink)) drop-shadow(0 0 12px var(--pink))}
+        .neon-icon.purple svg{filter:drop-shadow(0 0 6px var(--purple)) drop-shadow(0 0 12px var(--purple))}
+        .neon-icon.cyan svg{filter:drop-shadow(0 0 6px var(--cyan)) drop-shadow(0 0 12px var(--cyan))}
+        .neon-icon::before{content:'';position:absolute;inset:-4px;border-radius:14px;background:radial-gradient(circle,rgba(0,255,200,0.08) 0%,transparent 70%);z-index:-1}
+        .neon-icon.pink::before{background:radial-gradient(circle,rgba(255,45,149,0.08) 0%,transparent 70%)}
+        .neon-icon.purple::before{background:radial-gradient(circle,rgba(123,97,255,0.08) 0%,transparent 70%)}
+        .neon-icon.cyan::before{background:radial-gradient(circle,rgba(0,229,255,0.08) 0%,transparent 70%)}
+        @keyframes iconPulse{0%,100%{opacity:1}50%{opacity:.7}}
+
+        /* Rotating icon ring */
+        .icon-ring{position:absolute;inset:-6px;border:1px solid rgba(0,255,200,0.15);border-radius:16px;animation:ringRotate 6s linear infinite}
+        .icon-ring::before{content:'';position:absolute;top:-2px;left:50%;width:4px;height:4px;background:var(--neon);border-radius:50%;transform:translateX(-50%);box-shadow:0 0 6px var(--neon)}
+        .neon-icon.pink .icon-ring{border-color:rgba(255,45,149,0.15)}
+        .neon-icon.pink .icon-ring::before{background:var(--pink);box-shadow:0 0 6px var(--pink)}
+        .neon-icon.purple .icon-ring{border-color:rgba(123,97,255,0.15)}
+        .neon-icon.purple .icon-ring::before{background:var(--purple);box-shadow:0 0 6px var(--purple)}
+        .neon-icon.cyan .icon-ring{border-color:rgba(0,229,255,0.15)}
+        .neon-icon.cyan .icon-ring::before{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
+        @keyframes ringRotate{to{transform:rotate(360deg)}}
+
+        /* Small icon variant */
+        .neon-icon.sm{width:40px;height:40px}
+        .neon-icon.sm svg{width:22px;height:22px}
+
+        /* ===== NAV ===== */
+        nav{position:fixed;top:0;width:100%;z-index:100;padding:0 clamp(16px,4vw,40px);transition:all .4s}
+        nav.scrolled{background:rgba(5,0,10,0.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--border)}
+        .nav-inner{max-width:1260px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:64px}
+        .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--neon);font-weight:800;font-size:22px;z-index:101;font-family:'Orbitron',sans-serif;letter-spacing:1px}
+        .logo-mark{width:40px;height:40px;position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+        .logo-mark svg{width:40px;height:40px;filter:drop-shadow(0 0 8px rgba(0,255,200,0.5)) drop-shadow(0 0 16px rgba(0,255,200,0.2))}
+        .logo-mark .logo-orbit{position:absolute;inset:-4px;border:1px solid rgba(0,255,200,0.15);border-radius:50%;animation:logoSpin 8s linear infinite}
+        .logo-mark .logo-orbit::before{content:'';position:absolute;top:-2px;left:50%;width:4px;height:4px;background:var(--neon);border-radius:50%;transform:translateX(-50%);box-shadow:0 0 8px var(--neon)}
+        @keyframes logoSpin{to{transform:rotate(360deg)}}
+        .nav-links{display:flex;gap:28px;list-style:none}
+        .nav-links a{color:var(--dim);text-decoration:none;font-size:13px;font-weight:600;transition:all .3s;text-transform:uppercase;letter-spacing:1px}
+        .nav-links a:hover{color:var(--neon);text-shadow:0 0 10px rgba(0,255,200,.4)}
+        .nav-cta{padding:9px 22px;background:transparent;border:1px solid var(--neon);border-radius:4px;color:var(--neon);font-weight:700;font-size:12px;text-decoration:none;transition:all .3s;letter-spacing:1px;text-transform:uppercase;position:relative;overflow:hidden}
+        .nav-cta::before{content:'';position:absolute;inset:0;background:var(--neon);transform:translateY(100%);transition:transform .3s;z-index:0}
+        .nav-cta:hover::before{transform:translateY(0)}
+        .nav-cta:hover{color:var(--bg)}
+        .nav-cta span{position:relative;z-index:1}
+        .hamburger{display:none;flex-direction:column;gap:5px;cursor:pointer;z-index:101;padding:8px;background:none;border:none}
+        .hamburger span{display:block;width:22px;height:2px;background:var(--neon);border-radius:2px;transition:all .3s;box-shadow:0 0 4px var(--neon)}
+        .hamburger.active span:nth-child(1){transform:rotate(45deg) translate(5px,5px)}
+        .hamburger.active span:nth-child(2){opacity:0}
+        .hamburger.active span:nth-child(3){transform:rotate(-45deg) translate(5px,-5px)}
+        .mobile-nav{display:none;position:fixed;inset:0;background:rgba(5,0,10,0.98);z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:8px;opacity:0;pointer-events:none;transition:opacity .4s}
+        .mobile-nav.open{opacity:1;pointer-events:all}
+        .mobile-nav a{color:var(--text);text-decoration:none;font-size:20px;font-weight:600;padding:14px 40px;transition:color .3s;font-family:'Orbitron',sans-serif;letter-spacing:1px}
+        .mobile-nav a:hover{color:var(--neon);text-shadow:0 0 15px var(--neon)}
+
+        /* ===== HERO ===== */
+        .hero{position:relative;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:100px clamp(16px,4vw,40px) 60px;overflow:hidden;z-index:1}
+        .hero-content{max-width:880px;text-align:center;position:relative;z-index:2;width:100%}
+        .hero::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--neon),var(--pink),transparent);animation:heroScan 5s ease-in-out infinite;opacity:.5;z-index:3}
+        @keyframes heroScan{0%{top:0;opacity:0}10%{opacity:.5}90%{opacity:.5}100%{top:100%;opacity:0}}
+        .hero-badge{display:inline-flex;align-items:center;gap:8px;padding:5px 14px 5px 8px;background:rgba(0,255,200,0.04);border:1px solid rgba(0,255,200,0.2);border-radius:2px;font-size:11px;color:var(--neon);font-weight:600;margin-bottom:28px;letter-spacing:2px;text-transform:uppercase;animation:fadeIn .8s ease;font-family:'Orbitron',sans-serif}
+        .status-dot{width:8px;height:8px;background:var(--neon);border-radius:50%;animation:blink 2s ease-in-out infinite;flex-shrink:0;box-shadow:0 0 8px var(--neon)}
+        @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 8px var(--neon)}50%{opacity:.5;box-shadow:0 0 16px var(--neon)}}
+        @keyframes fadeIn{from{opacity:0;transform:translateY(-15px)}to{opacity:1;transform:translateY(0)}}
+        .hero h1{font-size:clamp(32px,7.5vw,76px);font-weight:700;line-height:1.06;letter-spacing:-2px;margin-bottom:22px;animation:heroUp .8s ease .1s both}
+        .hero h1 .gl{font-family:'Orbitron',sans-serif;font-weight:800;background:linear-gradient(135deg,var(--neon),var(--cyan),var(--neon2),var(--neon3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;background-size:300% 300%;animation:gradientShift 4s ease infinite;filter:drop-shadow(0 0 20px rgba(0,255,200,0.15))}
+        @keyframes gradientShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+        @keyframes heroUp{from{opacity:0;transform:translateY(35px)}to{opacity:1;transform:translateY(0)}}
+        /* Subtle glitch jitter on hero text */
+        .glitch{position:relative;animation:glitchJitter 5s ease-in-out infinite}
+        @keyframes glitchJitter{0%,92%,100%{transform:translate(0)}93%{transform:translate(2px,-1px)}95%{transform:translate(-1px,1px)}97%{transform:translate(1px,0)}}
+        .hero-sub{font-size:clamp(14px,2.2vw,17px);color:var(--dim);max-width:560px;margin:0 auto 36px;line-height:1.75;animation:heroUp .8s ease .2s both}
+        .hero-ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;animation:heroUp .8s ease .3s both}
+        .btn-g{padding:14px 30px;background:transparent;border:2px solid var(--neon);color:var(--neon);border-radius:4px;font-weight:700;font-size:14px;cursor:pointer;transition:all .3s;text-decoration:none;position:relative;overflow:hidden;text-transform:uppercase;letter-spacing:1px;font-family:'Orbitron',sans-serif}
+        .btn-g::before{content:'';position:absolute;inset:0;background:var(--neon);transform:translateY(100%);transition:transform .3s;z-index:0}
+        .btn-g:hover::before{transform:translateY(0)}
+        .btn-g:hover{color:var(--bg);box-shadow:0 0 30px rgba(0,255,200,.3)}
+        .btn-g span{position:relative;z-index:1}
+        .btn-o{padding:14px 30px;background:transparent;border:1px solid rgba(255,45,149,0.3);border-radius:4px;color:var(--neon2);font-weight:600;font-size:14px;text-decoration:none;transition:all .3s;text-transform:uppercase;letter-spacing:1px}
+        .btn-o:hover{border-color:var(--neon2);box-shadow:0 0 20px rgba(255,45,149,.2);transform:translateY(-2px)}
+
+        /* Data flow */
+        .data-flow-visual{margin-top:56px;animation:heroUp .8s ease .5s both;position:relative}
+        .flow-container{display:flex;align-items:center;justify-content:center;gap:0;max-width:700px;margin:0 auto;position:relative}
+        .flow-node{background:rgba(10,0,20,0.8);border:1px solid var(--border);border-radius:4px;padding:18px 22px;text-align:center;position:relative;z-index:2;min-width:140px;backdrop-filter:blur(10px)}
+        .flow-node h4{font-size:11px;font-weight:700;margin-bottom:4px;font-family:'Orbitron',sans-serif;letter-spacing:1px}
+        .flow-node p{font-size:11px;color:var(--muted)}
+        .flow-node.source{border-color:rgba(255,45,149,.25)}
+        .flow-node.source h4{color:var(--neon2);text-shadow:0 0 8px rgba(255,45,149,.4)}
+        .flow-node.engine{border-color:rgba(0,255,200,.25);box-shadow:0 0 20px rgba(0,255,200,.05)}
+        .flow-node.engine h4{color:var(--neon);text-shadow:0 0 8px rgba(0,255,200,.4)}
+        .flow-node.output{border-color:rgba(0,229,255,.25)}
+        .flow-node.output h4{color:var(--cyan);text-shadow:0 0 8px rgba(0,229,255,.4)}
+        .flow-line{width:60px;height:2px;position:relative;z-index:1}
+        .flow-line::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:var(--border)}
+        .flow-line .data-packet{position:absolute;top:-3px;left:0;width:8px;height:8px;border-radius:50%;animation:packetMove 1.5s ease-in-out infinite}
+        .flow-line:first-of-type .data-packet{background:var(--neon);box-shadow:0 0 12px var(--neon)}
+        .flow-line:last-of-type .data-packet{background:var(--cyan);box-shadow:0 0 12px var(--cyan);animation-delay:.4s}
+        @keyframes packetMove{0%{left:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{left:calc(100% - 8px);opacity:0}}
+        .float-data{position:absolute;font-family:'JetBrains Mono',monospace;font-size:10px;opacity:0;animation:floatUp 3s ease-in-out infinite;white-space:nowrap}
+        .float-data:nth-child(1){top:-10px;left:10%;animation-delay:0s;color:rgba(0,255,200,.35)}
+        .float-data:nth-child(2){top:20px;right:5%;animation-delay:1s;color:rgba(0,229,255,.35)}
+        .float-data:nth-child(3){bottom:-10px;left:30%;animation-delay:2s;color:rgba(123,97,255,.35)}
+        .float-data:nth-child(4){top:0;right:25%;animation-delay:.5s;color:rgba(255,45,149,.3)}
+        @keyframes floatUp{0%{opacity:0;transform:translateY(10px)}30%{opacity:.7}70%{opacity:.7}100%{opacity:0;transform:translateY(-20px)}}
+
+        /* ===== STATS ===== */
+        .stats{position:relative;z-index:2;padding:0 clamp(16px,4vw,40px);margin-top:20px}
+        .stats-inner{max-width:900px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border-radius:4px;overflow:hidden;border:1px solid var(--border)}
+        .stat{background:rgba(10,0,20,0.8);padding:clamp(18px,3vw,28px) 12px;text-align:center;backdrop-filter:blur(10px)}
+        .stat-n{font-size:clamp(22px,4vw,32px);font-weight:800;font-family:'Orbitron',sans-serif;color:var(--neon);text-shadow:0 0 10px rgba(0,255,200,.3)}
+        .stat-l{font-size:clamp(10px,1.3vw,12px);color:var(--muted);margin-top:4px;font-weight:500}
+
+        /* ===== SECTIONS ===== */
+        section{position:relative;z-index:2;padding:clamp(60px,10vw,110px) clamp(16px,4vw,40px)}
+        .stag{font-family:'Orbitron',sans-serif;font-size:10px;color:var(--neon);font-weight:700;text-transform:uppercase;letter-spacing:3px;margin-bottom:14px;display:flex;align-items:center;gap:10px;text-shadow:0 0 8px rgba(0,255,200,.3)}
+        .stag::before{content:'';width:24px;height:1px;background:linear-gradient(90deg,var(--neon),transparent);box-shadow:0 0 4px var(--neon)}
+        .stitle{font-size:clamp(26px,5vw,44px);font-weight:700;letter-spacing:-1.5px;margin-bottom:14px;line-height:1.1}
+        .ssub{font-size:clamp(13px,1.8vw,16px);color:var(--dim);max-width:520px;line-height:1.7}
+        .sheader{max-width:1200px;margin:0 auto 50px;text-align:center}
+        .sheader .ssub{margin:14px auto 0}
+        .sheader .stag{justify-content:center}
+        .sheader .stag::before{display:none}
+        .sheader.c{text-align:center;max-width:600px}
+        .sheader.c .ssub{margin:14px auto 0}
+        .sheader.c .stag{justify-content:center}
+        .sheader.c .stag::before{display:none}
+
+        /* ===== PIPELINE ===== */
+        .pipeline{max-width:1000px;margin:0 auto;position:relative}
+        .pipe-track{position:absolute;top:40px;left:50px;right:50px;height:1px;background:var(--border);z-index:0}
+        .pipe-track::after{content:'';position:absolute;top:-1px;left:0;height:3px;width:20%;background:linear-gradient(90deg,var(--neon),var(--cyan));border-radius:2px;animation:pipeFlow 3s ease-in-out infinite;box-shadow:0 0 12px var(--neon)}
+        @keyframes pipeFlow{0%{left:0;width:12%}50%{width:20%}100%{left:88%;width:12%}}
+        .pipe-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;position:relative;z-index:1;align-items:start}
+        .pipe-step{text-align:center;display:flex;flex-direction:column}
+        .pipe-dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--neon);background:var(--bg);margin:30px auto 20px;position:relative;transition:all .3s;box-shadow:0 0 8px rgba(0,255,200,.2)}
+        .pipe-dot::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(0,255,200,.1);animation:dotPulse 2s ease-in-out infinite}
+        .pipe-step:hover .pipe-dot{background:var(--neon);box-shadow:0 0 24px var(--neon)}
+        @keyframes dotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:0}}
+        .pipe-card{flex:1;display:flex;flex-direction:column;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:clamp(18px,2.5vw,28px) clamp(14px,2vw,20px);transition:all .4s;backdrop-filter:blur(10px);min-height:160px}
+        .pipe-step:hover .pipe-card{border-color:rgba(0,255,200,.2);box-shadow:0 0 20px rgba(0,255,200,.06),0 12px 32px rgba(0,0,0,.4)}
+        .pipe-num{font-family:'Orbitron',sans-serif;font-size:10px;color:var(--neon);font-weight:700;letter-spacing:3px;margin-bottom:8px}
+        .pipe-card h3{font-size:clamp(14px,1.6vw,16px);font-weight:700;margin-bottom:6px}
+        .pipe-card p{font-size:clamp(12px,1.3vw,13px);color:var(--dim);line-height:1.6}
+
+        /* ===== SERVICES ===== */
+        .svc-grid{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+        .svc{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:clamp(22px,3vw,32px);transition:all .4s;position:relative;overflow:hidden;backdrop-filter:blur(10px)}
+        /* Corner accents */
+        .svc::before,.svc::after{content:'';position:absolute;width:20px;height:20px;transition:all .4s}
+        .svc::before{top:-1px;left:-1px;border-top:2px solid var(--neon);border-left:2px solid var(--neon);opacity:.3}
+        .svc::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--neon2);border-right:2px solid var(--neon2);opacity:.3}
+        .svc:hover::before,.svc:hover::after{opacity:.8;width:30px;height:30px}
+        .svc:hover{border-color:rgba(0,255,200,.15);transform:translateY(-3px);box-shadow:0 0 20px rgba(0,255,200,.04)}
+        .svc .neon-icon{margin-bottom:16px}
+        .svc h3{font-size:clamp(14px,1.6vw,17px);font-weight:700;margin-bottom:8px}
+        .svc p{font-size:clamp(12px,1.3vw,14px);color:var(--dim);line-height:1.6}
+        .svc-tag{display:inline-block;margin-top:14px;padding:3px 10px;border:1px solid var(--border);border-radius:2px;font-size:9px;color:var(--neon);font-weight:700;letter-spacing:2px;font-family:'Orbitron',sans-serif}
+
+        /* ===== INDUSTRIES ===== */
+        .ind-grid{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+        .ind{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:clamp(14px,2vw,20px);transition:all .3s;position:relative;overflow:hidden;backdrop-filter:blur(10px)}
+        .ind::after{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--neon);opacity:0;transition:opacity .4s;box-shadow:0 0 8px var(--neon)}
+        .ind:hover{border-color:rgba(0,255,200,.15)}
+        .ind:hover::after{opacity:1}
+        .ind h4{font-size:clamp(13px,1.4vw,15px);font-weight:700;margin-bottom:2px}
+        .ind span{font-size:clamp(11px,1.2vw,12px);color:var(--muted);display:block}
+
+        /* ===== TECH ===== */
+        .tgrid{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+        .tcard{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:clamp(18px,2.5vw,26px) clamp(12px,1.5vw,16px);text-align:center;transition:all .3s;position:relative;overflow:hidden;backdrop-filter:blur(10px)}
+        .tcard::before{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--neon),var(--cyan));transform:scaleX(0);transition:transform .4s;transform-origin:left;box-shadow:0 0 8px var(--neon)}
+        .tcard:hover::before{transform:scaleX(1)}
+        .tcard:hover{border-color:rgba(0,255,200,.15)}
+        .tcard .neon-icon{margin:0 auto 12px}
+        .tcard h4{font-size:clamp(11px,1.3vw,13px);font-weight:700;margin-bottom:3px}
+        .tcard p{font-size:clamp(9px,1.1vw,11px);color:var(--muted)}
+        .tnote{margin-top:28px;padding:clamp(16px,2.5vw,22px);background:rgba(0,255,200,0.02);border:1px solid rgba(0,255,200,0.08);border-radius:4px;display:flex;align-items:center;gap:14px}
+        .tnote p{font-size:clamp(12px,1.4vw,14px);color:var(--dim)}
+        .tnote strong{color:var(--neon);text-shadow:0 0 6px rgba(0,255,200,.3)}
+
+        /* ===== TESTIMONIALS ===== */
+        .proof-s{border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+        .proof-in{max-width:1200px;margin:0 auto}
+        .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+        .pcard{padding:clamp(18px,2.5vw,28px);border-radius:4px;border:1px solid var(--border);background:var(--surface);position:relative;overflow:hidden;backdrop-filter:blur(10px)}
+        .pcard::before{content:'"';position:absolute;top:-10px;left:12px;font-size:70px;color:rgba(0,255,200,.06);font-family:Georgia,serif;line-height:1}
+        .pcard q{display:block;font-size:clamp(12px,1.4vw,14px);color:var(--dim);line-height:1.7;margin-bottom:16px;font-style:italic;position:relative;z-index:1}
+        .pcard strong{font-size:13px;display:block;color:var(--neon)}
+        .pcard em{font-size:11px;color:var(--muted);font-style:normal}
+        .scraped{margin-top:48px;text-align:center}
+        .scraped h3{font-size:clamp(10px,1.2vw,12px);text-transform:uppercase;letter-spacing:3px;color:var(--muted);font-weight:600;margin-bottom:24px;font-family:'Orbitron',sans-serif}
+        .scraped-row{display:flex;justify-content:center;gap:clamp(8px,1.5vw,16px);flex-wrap:wrap}
+        .stag-logo{padding:8px clamp(12px,1.8vw,20px);background:var(--surface);border:1px solid var(--border);border-radius:2px;font-family:'Orbitron',sans-serif;font-weight:700;font-size:clamp(9px,1.1vw,12px);color:var(--muted);transition:all .3s;position:relative;overflow:hidden;letter-spacing:1px}
+        .stag-logo::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:var(--neon);transform:scaleX(0);transition:transform .3s;box-shadow:0 0 4px var(--neon)}
+        .stag-logo:hover{color:var(--neon);border-color:rgba(0,255,200,.2);text-shadow:0 0 6px rgba(0,255,200,.3)}
+        .stag-logo:hover::after{transform:scaleX(1)}
+
+        /* ===== CTA ===== */
+        .cta-s{text-align:center;position:relative}
+        .cta-box{max-width:720px;margin:0 auto;padding:clamp(36px,6vw,70px) clamp(20px,4vw,50px);background:var(--surface);border:1px solid var(--border);border-radius:4px;position:relative;overflow:hidden;backdrop-filter:blur(10px)}
+        .cta-box::before{content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;background:conic-gradient(from 0deg,transparent,rgba(0,255,200,.03),transparent,rgba(255,45,149,.03),transparent);animation:ctaSpin 10s linear infinite}
+        @keyframes ctaSpin{to{transform:rotate(360deg)}}
+        .cta-box>*{position:relative;z-index:1}
+        .cta-box h2{font-size:clamp(22px,4vw,34px);font-weight:700;margin-bottom:12px;letter-spacing:-1px;font-family:'Orbitron',sans-serif}
+        .cta-box .ssub{max-width:100%;margin:0 auto 28px;text-align:center}
+        .cta-mail{margin-top:18px;font-size:13px;color:var(--muted)}
+        .cta-mail a{color:var(--neon);text-decoration:none;text-shadow:0 0 6px rgba(0,255,200,.3)}
+
+        /* ===== TYPING ANIMATION ===== */
+        .typed-wrap{margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:clamp(11px,1.5vw,14px);color:var(--muted);min-height:22px;animation:heroUp .8s ease .25s both}
+        .typed-wrap .typed-prefix{color:var(--dim)}
+        .typed-wrap .typed-text{color:var(--neon);border-right:2px solid var(--neon);padding-right:2px;animation:cursorBlink 1s step-end infinite}
+        @keyframes cursorBlink{0%,100%{border-color:var(--neon)}50%{border-color:transparent}}
+
+        /* ===== FLOATING WHATSAPP ===== */
+        .wa-float{position:fixed;bottom:28px;right:28px;z-index:98;width:56px;height:56px;border-radius:50%;background:#25D366;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgba(37,211,102,0.4);cursor:pointer;transition:all .3s;text-decoration:none}
+        .wa-float:hover{transform:scale(1.1);box-shadow:0 6px 30px rgba(37,211,102,0.5)}
+        .wa-float svg{width:28px;height:28px;fill:#fff}
+        .wa-float .wa-pulse{position:absolute;inset:-4px;border-radius:50%;border:2px solid rgba(37,211,102,0.3);animation:waPulse 2s ease-in-out infinite}
+        @keyframes waPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.2);opacity:0}}
+
+        /* ===== FAQ ===== */
+        .faq-grid{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+        .faq-item{background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden;backdrop-filter:blur(10px);transition:border-color .3s}
+        .faq-item.open{border-color:rgba(0,255,200,0.15)}
+        .faq-q{padding:18px 20px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:12px;transition:background .3s}
+        .faq-q:hover{background:rgba(0,255,200,0.02)}
+        .faq-q h4{font-size:clamp(13px,1.5vw,15px);font-weight:600;color:var(--text)}
+        .faq-q .faq-icon{width:24px;height:24px;border:1px solid var(--border);border-radius:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .3s;color:var(--neon);font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700}
+        .faq-item.open .faq-icon{background:rgba(0,255,200,0.06);border-color:rgba(0,255,200,0.2);transform:rotate(45deg)}
+        .faq-a{max-height:0;overflow:hidden;transition:max-height .4s ease,padding .4s ease}
+        .faq-item.open .faq-a{max-height:300px}
+        .faq-a p{padding:0 20px 18px;font-size:clamp(12px,1.3vw,14px);color:var(--dim);line-height:1.7}
+
+        /* ===== FOOTER ===== */
+        footer{position:relative;z-index:2;border-top:1px solid var(--border);padding:clamp(28px,4vw,48px) clamp(16px,4vw,40px) clamp(20px,3vw,32px)}
+        .foot{max-width:1200px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+        .foot p{font-size:12px;color:var(--muted)}
+        .flinks{display:flex;gap:clamp(14px,2.5vw,28px);flex-wrap:wrap}
+        .flinks a{color:var(--dim);text-decoration:none;font-size:12px;transition:color .3s;text-transform:uppercase;letter-spacing:1px}
+        .flinks a:hover{color:var(--neon);text-shadow:0 0 8px rgba(0,255,200,.3)}
+
+        /* ===== REVEAL ===== */
+        .rv{opacity:0;transform:translateY(28px);transition:all .7s cubic-bezier(.16,1,.3,1)}
+        .rv.v{opacity:1;transform:translateY(0)}
+
+        /* ===== RESPONSIVE ===== */
+        @media(max-width:1024px){.pipe-steps{grid-template-columns:repeat(2,1fr)}.pipe-track{display:none}.svc-grid{grid-template-columns:repeat(2,1fr)}.ind-grid{grid-template-columns:repeat(2,1fr)}}
+        @media(max-width:860px){.nav-links,.nav-cta.dk{display:none}.hamburger{display:flex}.mobile-nav{display:flex}.pgrid{grid-template-columns:1fr}}
+        @media(max-width:640px){.pipe-steps{grid-template-columns:1fr;max-width:340px;margin:0 auto}.svc-grid{grid-template-columns:1fr}.ind-grid{grid-template-columns:1fr}.tgrid{grid-template-columns:repeat(2,1fr)}.stats-inner{grid-template-columns:repeat(2,1fr)}.hero-ctas{flex-direction:column;align-items:center}.btn-g,.btn-o{width:100%;max-width:280px;text-align:center}.cta-box .hero-ctas{flex-direction:column;align-items:center}.foot{flex-direction:column;text-align:center}.flinks{justify-content:center}.flow-container{flex-direction:column;gap:0}.flow-line{width:2px;height:30px;margin:0 auto}.flow-line .data-packet{top:0;left:-3px}@keyframes packetMove{0%{top:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{top:calc(100% - 8px);opacity:0}}.flow-node{min-width:unset;width:100%;max-width:200px;margin:0 auto}.svc:hover,.tcard:hover,.ind:hover,.pipe-step:hover .pipe-card{transform:none}}
+        @media(max-width:380px){.tgrid{grid-template-columns:1fr 1fr}.scraped-row{gap:6px}.stag-logo{padding:6px 10px;font-size:9px}}
+    </style>
+</head>
+<body>
+<canvas id="matrixCanvas"></canvas>
+<canvas id="particleCanvas"></canvas>
+
+<div class="mobile-nav" id="mobileNav">
+    <a href="#how" onclick="closeNav()">Process</a>
+    <a href="#svc" onclick="closeNav()">Services</a>
+    <a href="#ind" onclick="closeNav()">Industries</a>
+    <a href="#tech" onclick="closeNav()">Technology</a>
+    <a href="#contact" class="nav-cta" onclick="closeNav()"><span>Get a Quote</span></a>
+</div>
+
+<nav id="navbar">
+    <div class="nav-inner">
+        <a href="#" class="logo"><div class="logo-mark"><div class="logo-orbit"></div><svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- Hexagon body -->
+<path d="M24 6L40 15V33L24 42L8 33V15L24 6Z" stroke="#00ffcc" stroke-width="1.5" fill="rgba(0,255,200,0.03)"/>
+<!-- Inner circuit lines -->
+<path d="M24 6V18M24 30V42M8 15L18 21M30 27L40 33M40 15L30 21M18 27L8 33" stroke="#00ffcc" stroke-width="0.8" opacity="0.4"/>
+<!-- Center node -->
+<circle cx="24" cy="24" r="5" stroke="#00ffcc" stroke-width="1.5" fill="rgba(0,255,200,0.06)"><animate attributeName="r" values="5;6;5" dur="2s" repeatCount="indefinite"/></circle>
+<!-- Corner nodes -->
+<circle cx="24" cy="6" r="2" fill="#00ffcc" opacity="0.7"><animate attributeName="opacity" values="0.7;1;0.7" dur="1.5s" repeatCount="indefinite"/></circle>
+<circle cx="40" cy="15" r="2" fill="#ff2d95" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="0.3s"/></circle>
+<circle cx="40" cy="33" r="2" fill="#00e5ff" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="0.6s"/></circle>
+<circle cx="24" cy="42" r="2" fill="#b44dff" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="0.9s"/></circle>
+<circle cx="8" cy="33" r="2" fill="#00ffcc" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="1.2s"/></circle>
+<circle cx="8" cy="15" r="2" fill="#ff2d95" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="1.5s"/></circle>
+<!-- Data pulse traveling along edges -->
+<circle r="1.5" fill="#00ffcc"><animateMotion dur="3s" repeatCount="indefinite" path="M24,6 L40,15 L40,33 L24,42 L8,33 L8,15 Z"/></circle>
+<!-- Inner crawl symbol -->
+<path d="M20 21L24 17L28 21M20 27L24 31L28 27" stroke="#00ffcc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+<line x1="24" y1="17" x2="24" y2="31" stroke="#00ffcc" stroke-width="1" opacity="0.4"/>
+</svg></div>NEONCRAWL</a>
+        <ul class="nav-links">
+            <li><a href="#how">Process</a></li>
+            <li><a href="#svc">Services</a></li>
+            <li><a href="#ind">Industries</a></li>
+            <li><a href="#tech">Technology</a></li>
+        </ul>
+        <a href="#contact" class="nav-cta dk"><span>Get a Quote</span></a>
+        <button class="hamburger" id="ham" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+    <div class="hero-content">
+        <div class="hero-badge"><span class="status-dot"></span>Accepting New Clients</div>
+        <h1 class="glitch">You tell us what data<br>you need. <span class="gl">We deliver it.</span></h1>
+        <p class="hero-sub">Production-level data extraction at scale. We scrape the hardest websites &mdash; anti-bot systems, dynamic JS, CAPTCHAs &mdash; and hand you clean, structured data. Zero code on your end.</p>
+        <div class="typed-wrap"><span class="typed-prefix">Client request: </span><span class="typed-text" id="typed"></span></div>
+        <div class="hero-ctas">
+            <a href="https://calendar.google.com/calendar/u/0/appointments/schedules/" target="_blank" class="btn-g"><span>Schedule a Call</span></a>
+            <a href="#how" class="btn-o">See the Process</a>
+        </div>
+        <div class="data-flow-visual">
+            <div class="float-data">{"price": 299, "stock": true}</div>
+            <div class="float-data">extracting product_data...</div>
+            <div class="float-data">rows: 847,291 | accuracy: 99.7%</div>
+            <div class="float-data">proxy_rotate: node_1842</div>
+            <div class="flow-container">
+                <div class="flow-node source"><h4>TARGET SITES</h4><p>Protected websites</p></div>
+                <div class="flow-line"><div class="data-packet"></div></div>
+                <div class="flow-node engine"><h4>NEONCRAWL ENGINE</h4><p>Extract &amp; clean</p></div>
+                <div class="flow-line"><div class="data-packet"></div></div>
+                <div class="flow-node output"><h4>YOUR DATA</h4><p>CSV / JSON / DB</p></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- STATS -->
+<div class="stats rv">
+    <div class="stats-inner">
+        <div class="stat"><div class="stat-n" data-target="99.7" data-suffix="%">0%</div><div class="stat-l">Accuracy Rate</div></div>
+        <div class="stat"><div class="stat-n" data-target="50" data-suffix="M+">0</div><div class="stat-l">Records Delivered</div></div>
+        <div class="stat"><div class="stat-n" data-target="24" data-suffix="hr">0</div><div class="stat-l">Avg Turnaround</div></div>
+        <div class="stat"><div class="stat-n" data-target="100" data-suffix="%">0%</div><div class="stat-l">Sites We Can Crack</div></div>
+    </div>
+</div>
+
+<!-- HOW IT WORKS -->
+<section id="how">
+    <div class="sheader rv"><div class="stag">Process</div><h2 class="stitle">Dead simple for you.<br>Heavy engineering for us.</h2><p class="ssub">You focus on using the data. We handle every technical detail behind the scenes.</p></div>
+    <div class="pipeline"><div class="pipe-track"></div>
+        <div class="pipe-steps">
+            <div class="pipe-step rv"><div class="pipe-dot"></div><div class="pipe-card"><div class="pipe-num">STEP 01</div><h3>Share Requirements</h3><p>Which sites, what fields, how often, what format. That's all we need.</p></div></div>
+            <div class="pipe-step rv"><div class="pipe-dot"></div><div class="pipe-card"><div class="pipe-num">STEP 02</div><h3>We Assess &amp; Quote</h3><p>We test targets, evaluate difficulty, and send a fixed quote within 24 hours.</p></div></div>
+            <div class="pipe-step rv"><div class="pipe-dot"></div><div class="pipe-card"><div class="pipe-num">STEP 03</div><h3>We Extract At Scale</h3><p>Proxies, headless browsers, anti-detection, CAPTCHA solving &mdash; all handled.</p></div></div>
+            <div class="pipe-step rv"><div class="pipe-dot"></div><div class="pipe-card"><div class="pipe-num">STEP 04</div><h3>You Get Clean Data</h3><p>Structured, validated, delivered in CSV, JSON, Excel, or to your database.</p></div></div>
+        </div>
+    </div>
+</section>
+
+<!-- SERVICES -->
+<section id="svc">
+    <div class="sheader rv"><div class="stag">Services</div><h2 class="stitle">Data extraction<br>for every use case.</h2><p class="ssub">From one-time dumps to daily feeds. We scrape what others can't.</p></div>
+    <div class="svc-grid">
+        <div class="svc rv">
+            <div class="neon-icon"><div class="icon-ring"></div><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><path d="M3 3v18h18"/><path d="M7 16l4-8 4 4 5-9" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3>Price Monitoring</h3><p>Track competitor prices across hundreds of sites. Daily, hourly, or real-time feeds with historical trends.</p><span class="svc-tag">E-COMMERCE</span>
+        </div>
+        <div class="svc rv">
+            <div class="neon-icon purple"><div class="icon-ring"></div><svg viewBox="0 0 24 24" fill="none" stroke="#b44dff" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35" stroke-linecap="round"/><path d="M11 8v6M8 11h6" stroke-linecap="round"/></svg></div>
+            <h3>Lead Generation Data</h3><p>Business listings, contact details, company data from Google Maps, LinkedIn, directories.</p><span class="svc-tag">SALES</span>
+        </div>
+        <div class="svc rv">
+            <div class="neon-icon cyan"><div class="icon-ring"></div><svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="1.5"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path d="M9 22V12h6v10"/></svg></div>
+            <h3>Real Estate Intelligence</h3><p>Property listings, rental prices, agent data, market trends from every major platform.</p><span class="svc-tag">PROPTECH</span>
+        </div>
+        <div class="svc rv">
+            <div class="neon-icon"><div class="icon-ring"></div><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3>Alternative Data Feeds</h3><p>Job posting trends, hiring signals, app rankings, review sentiment for investment decisions.</p><span class="svc-tag">FINANCE</span>
+        </div>
+        <div class="svc rv">
+            <div class="neon-icon pink"><div class="icon-ring"></div><svg viewBox="0 0 24 24" fill="none" stroke="#ff2d95" stroke-width="1.5"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/><circle cx="16" cy="16" r="2"/></svg></div>
+            <h3>AI Training Datasets</h3><p>Large-scale structured data for LLM training, RAG pipelines, and ML models. Millions of records.</p><span class="svc-tag">AI / ML</span>
+        </div>
+        <div class="svc rv">
+            <div class="neon-icon purple"><div class="icon-ring"></div><svg viewBox="0 0 24 24" fill="none" stroke="#b44dff" stroke-width="1.5"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></div>
+            <h3>Product Catalogs</h3><p>Full product data &mdash; names, specs, images, reviews, availability from any e-commerce site.</p><span class="svc-tag">RETAIL</span>
+        </div>
+    </div>
+</section>
+
+<!-- INDUSTRIES -->
+<section id="ind">
+    <div class="sheader rv"><div class="stag">Industries</div><h2 class="stitle">Built for businesses<br>that run on data.</h2><p class="ssub">Reliable, production-level data delivery across verticals.</p></div>
+    <div class="ind-grid">
+        <div class="ind rv"><div class="neon-icon sm"><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg></div><div><h4>E-Commerce &amp; Retail</h4><span>Price monitoring, MAP compliance, catalogs</span></div></div>
+        <div class="ind rv"><div class="neon-icon sm purple"><svg viewBox="0 0 24 24" fill="none" stroke="#b44dff" stroke-width="1.5"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg></div><div><h4>Hedge Funds &amp; Finance</h4><span>Alternative data, sentiment, signals</span></div></div>
+        <div class="ind rv"><div class="neon-icon sm cyan"><svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="1.5"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 00-8 0v2"/><path d="M12 14v3"/></svg></div><div><h4>Real Estate &amp; PropTech</h4><span>Listings, rentals, market analytics</span></div></div>
+        <div class="ind rv"><div class="neon-icon sm"><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><path d="M12 2a8 8 0 018 8c0 6-8 12-8 12S4 16 4 10a8 8 0 018-8z"/><circle cx="12" cy="10" r="3"/></svg></div><div><h4>AI &amp; Machine Learning</h4><span>Training data, RAG, structured content</span></div></div>
+        <div class="ind rv"><div class="neon-icon sm pink"><svg viewBox="0 0 24 24" fill="none" stroke="#ff2d95" stroke-width="1.5"><path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></div><div><h4>Travel &amp; Hospitality</h4><span>Rate parity, flights, reviews</span></div></div>
+        <div class="ind rv"><div class="neon-icon sm purple"><svg viewBox="0 0 24 24" fill="none" stroke="#b44dff" stroke-width="1.5"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M8 21V7M16 21V11"/><path d="M2 7h8M14 11h8"/></svg></div><div><h4>Recruiting &amp; HR Tech</h4><span>Job postings, salaries, employer data</span></div></div>
+    </div>
+</section>
+
+<!-- TECH -->
+<section id="tech">
+    <div class="sheader rv"><div class="stag">Under the Hood</div><h2 class="stitle">We crack the hardest<br>websites on the internet.</h2><p class="ssub">Battle-tested infrastructure. Every anti-bot system handled.</p></div>
+    <div class="tgrid rv">
+        <div class="tcard">
+            <div class="neon-icon sm"><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg></div>
+            <h4>Playwright</h4><p>Headless browsers at scale</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm cyan"><svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="1.5"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg></div>
+            <h4>Proxy Rotation</h4><p>15K+ residential IPs</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm pink"><svg viewBox="0 0 24 24" fill="none" stroke="#ff2d95" stroke-width="1.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h4>Anti-Bot Bypass</h4><p>Cloudflare, Akamai, DataDome</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm"><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h4>Data Cleaning</h4><p>Validated &amp; deduplicated</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm purple"><svg viewBox="0 0 24 24" fill="none" stroke="#b44dff" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M7 8l3 3-3 3M13 14h4" stroke-linecap="round"/></svg></div>
+            <h4>Scrapy + Crawlee</h4><p>Production frameworks</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm cyan"><svg viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="1.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+            <h4>Distributed Workers</h4><p>Kubernetes + Redis</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm"><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round"/></svg></div>
+            <h4>Quality Monitoring</h4><p>Real-time accuracy alerts</p>
+        </div>
+        <div class="tcard">
+            <div class="neon-icon sm pink"><svg viewBox="0 0 24 24" fill="none" stroke="#ff2d95" stroke-width="1.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/><circle cx="12" cy="16" r="1"/></svg></div>
+            <h4>TLS Fingerprinting</h4><p>JA3/JA4 rotation</p>
+        </div>
+    </div>
+    <div style="max-width:1100px;margin:0 auto">
+        <div class="tnote rv">
+            <div class="neon-icon sm" style="flex-shrink:0"><svg viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01" stroke-linecap="round"/></svg></div>
+            <p><strong>You never see any of this.</strong> We handle the entire pipeline. You tell us what data you need. We deliver it clean.</p>
+        </div>
+    </div>
+</section>
+
+<!-- LIVE DATA SHOWCASE -->
+<section id="data">
+    <div class="sheader c rv"><div class="stag">Live Output</div><h2 class="stitle">See real scraped data.</h2><p class="ssub">This is actual production data we extracted from Swiggy Instamart. 35,639 records. One scrape.</p></div>
+    <div style="max-width:1200px;margin:0 auto">
+        <!-- Mini stats -->
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px" class="rv">
+            <div style="background:var(--card,var(--surface));border:1px solid var(--border);border-radius:4px;padding:14px;text-align:center">
+                <div style="font-family:'Orbitron',sans-serif;font-size:22px;font-weight:800;color:var(--neon);text-shadow:0 0 10px rgba(0,255,200,.3)">35,639</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px">Records</div>
+            </div>
+            <div style="background:var(--card,var(--surface));border:1px solid var(--border);border-radius:4px;padding:14px;text-align:center">
+                <div style="font-family:'Orbitron',sans-serif;font-size:22px;font-weight:800;color:var(--pink);text-shadow:0 0 10px rgba(255,45,149,.3)">2,283</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px">Brands</div>
+            </div>
+            <div style="background:var(--card,var(--surface));border:1px solid var(--border);border-radius:4px;padding:14px;text-align:center">
+                <div style="font-family:'Orbitron',sans-serif;font-size:22px;font-weight:800;color:var(--purple);text-shadow:0 0 10px rgba(180,77,255,.3)">287</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px">Categories</div>
+            </div>
+            <div style="background:var(--card,var(--surface));border:1px solid var(--border);border-radius:4px;padding:14px;text-align:center">
+                <div style="font-family:'Orbitron',sans-serif;font-size:22px;font-weight:800;color:var(--cyan);text-shadow:0 0 10px rgba(0,229,255,.3)">36</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:1px">Data Fields</div>
+            </div>
+        </div>
+
+        <!-- Sample table -->
+        <div class="rv" style="background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden">
+            <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <div style="display:flex;align-items:center;gap:10px">
+                    <span style="font-family:'Orbitron',sans-serif;font-size:10px;color:var(--neon);font-weight:700;letter-spacing:2px">SWIGGY INSTAMART</span>
+                    <span style="font-size:10px;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:2px">Bangalore</span>
+                    <span style="font-size:10px;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:2px">16 Jun 2026</span>
+                </div>
+                <a href="dashboard.html" style="font-size:11px;color:var(--neon);text-decoration:none;border:1px solid rgba(0,255,200,0.2);padding:5px 12px;border-radius:2px;font-family:'Orbitron',sans-serif;font-weight:600;letter-spacing:1px;transition:all .3s" onmouseover="this.style.background='rgba(0,255,200,0.05)';this.style.boxShadow='0 0 15px rgba(0,255,200,0.15)'" onmouseout="this.style.background='transparent';this.style.boxShadow='none'">VIEW FULL DASHBOARD &rarr;</a>
+            </div>
+            <div style="overflow-x:auto">
+                <table style="width:100%;border-collapse:collapse;font-size:11px">
+                    <thead><tr style="background:rgba(0,255,200,0.02)">
+                        <th style="padding:10px 12px;text-align:left;font-family:'Orbitron',sans-serif;font-size:8px;color:var(--neon);letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border);white-space:nowrap">Product</th>
+                        <th style="padding:10px 12px;text-align:left;font-family:'Orbitron',sans-serif;font-size:8px;color:var(--neon);letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border)">Brand</th>
+                        <th style="padding:10px 12px;text-align:left;font-family:'Orbitron',sans-serif;font-size:8px;color:var(--neon);letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border)">MRP</th>
+                        <th style="padding:10px 12px;text-align:left;font-family:'Orbitron',sans-serif;font-size:8px;color:var(--neon);letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border)">Price</th>
+                        <th style="padding:10px 12px;text-align:left;font-family:'Orbitron',sans-serif;font-size:8px;color:var(--neon);letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border)">Discount</th>
+                        <th style="padding:10px 12px;text-align:left;font-family:'Orbitron',sans-serif;font-size:8px;color:var(--neon);letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border)">Rating</th>
+                    </tr></thead>
+                    <tbody id="sample-tbody"></tbody>
+                </table>
+            </div>
+            <div style="padding:12px 18px;border-top:1px solid var(--border);text-align:center">
+                <span style="font-size:10px;color:var(--muted)">Showing 15 of 35,639 records</span>
+                <span style="font-size:10px;color:var(--muted);margin-left:16px">|</span>
+                <a href="dashboard.html" style="font-size:10px;color:var(--neon);text-decoration:none;margin-left:16px">View full analytics dashboard &rarr;</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- TESTIMONIALS -->
+<section class="proof-s">
+    <div class="proof-in">
+        <div class="sheader c rv"><div class="stag">Track Record</div><h2 class="stitle">We scrape what<br>others can't.</h2></div>
+        <div class="pgrid rv">
+            <div class="pcard"><q>We tried 3 other scraping services before NeonCrawl. They were the only ones who could crack sites with heavy Cloudflare protection.</q><strong>Head of Data</strong><em>E-Commerce Analytics Company</em></div>
+            <div class="pcard"><q>847K product records delivered daily with 99.7% accuracy. Overnight delivery means fresh data every morning.</q><strong>VP of Product</strong><em>Retail Intelligence Platform</em></div>
+            <div class="pcard"><q>We just tell them what we need. No APIs, no infra, no headaches. They handle everything, we get clean CSVs on time.</q><strong>Data Science Lead</strong><em>AI Startup</em></div>
+        </div>
+        <div class="scraped rv"><h3>Platforms scraped at production scale</h3>
+            <div class="scraped-row">
+                <div class="stag-logo">BLINKIT</div><div class="stag-logo">ZEPTO</div><div class="stag-logo">SWIGGY</div><div class="stag-logo">AMAZON</div><div class="stag-logo">FLIPKART</div><div class="stag-logo">ZILLOW</div><div class="stag-logo">GOOGLE MAPS</div><div class="stag-logo">LINKEDIN</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- FAQ -->
+<section id="faq">
+    <div class="sheader c rv"><div class="stag">FAQ</div><h2 class="stitle">Common questions.</h2></div>
+    <div class="faq-grid">
+        <div class="faq-item rv" onclick="this.classList.toggle('open')">
+            <div class="faq-q"><h4>What kind of data can you extract?</h4><div class="faq-icon">+</div></div>
+            <div class="faq-a"><p>Anything publicly available on the web - product prices, listings, contact info, reviews, job postings, property data, financial data, and more. If it's visible in a browser, we can extract it at scale.</p></div>
+        </div>
+        <div class="faq-item rv" onclick="this.classList.toggle('open')">
+            <div class="faq-q"><h4>Can you handle websites with anti-bot protection?</h4><div class="faq-icon">+</div></div>
+            <div class="faq-a"><p>Yes. We specialize in bypassing Cloudflare, Akamai, DataDome, PerimeterX, and CAPTCHA systems. We've successfully scraped heavily protected platforms like Swiggy, Blinkit, and Zepto at production scale.</p></div>
+        </div>
+        <div class="faq-item rv" onclick="this.classList.toggle('open')">
+            <div class="faq-q"><h4>In what format do you deliver data?</h4><div class="faq-icon">+</div></div>
+            <div class="faq-a"><p>Whatever you prefer - CSV, JSON, Excel, Parquet, or direct to your database (PostgreSQL, MySQL, BigQuery, S3). We match your workflow, not the other way around.</p></div>
+        </div>
+        <div class="faq-item rv" onclick="this.classList.toggle('open')">
+            <div class="faq-q"><h4>How fast can you deliver?</h4><div class="faq-icon">+</div></div>
+            <div class="faq-a"><p>Simple scrapes are delivered within 24-48 hours. For recurring pipelines, we set up daily, hourly, or real-time feeds depending on your needs. We typically have a pipeline running within 3-5 days of starting.</p></div>
+        </div>
+        <div class="faq-item rv" onclick="this.classList.toggle('open')">
+            <div class="faq-q"><h4>Is web scraping legal?</h4><div class="faq-icon">+</div></div>
+            <div class="faq-a"><p>Yes, scraping publicly accessible data is legal as confirmed by multiple US court rulings (hiQ v. LinkedIn, Van Buren v. US). We only scrape public data, respect rate limits, and follow ethical practices.</p></div>
+        </div>
+        <div class="faq-item rv" onclick="this.classList.toggle('open')">
+            <div class="faq-q"><h4>How is pricing determined?</h4><div class="faq-icon">+</div></div>
+            <div class="faq-a"><p>Pricing depends on the complexity of target sites, data volume, frequency of updates, and anti-bot difficulty. We provide a fixed quote after assessing your requirements - no hidden costs or surprises.</p></div>
+        </div>
+    </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-s" id="contact">
+    <div class="cta-box rv">
+        <h2>NEED DATA?</h2>
+        <p class="ssub">Tell us what data you need. We'll assess feasibility and get back to you within 24 hours.</p>
+        <div class="hero-ctas">
+            <a href="https://calendar.google.com/calendar/u/0/appointments/schedules/" target="_blank" class="btn-g"><span>Schedule a Call</span></a>
+            <a href="mailto:hello@neoncrawl.io" class="btn-o">Email Us</a>
+        </div>
+        <p class="cta-mail">Or email us: <a href="mailto:hello@neoncrawl.io">hello@neoncrawl.io</a></p>
+    </div>
+</section>
+
+<footer>
+    <div class="foot">
+        <div><a href="#" class="logo" style="margin-bottom:6px"><div class="logo-mark"><div class="logo-orbit"></div><svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- Hexagon body -->
+<path d="M24 6L40 15V33L24 42L8 33V15L24 6Z" stroke="#00ffcc" stroke-width="1.5" fill="rgba(0,255,200,0.03)"/>
+<!-- Inner circuit lines -->
+<path d="M24 6V18M24 30V42M8 15L18 21M30 27L40 33M40 15L30 21M18 27L8 33" stroke="#00ffcc" stroke-width="0.8" opacity="0.4"/>
+<!-- Center node -->
+<circle cx="24" cy="24" r="5" stroke="#00ffcc" stroke-width="1.5" fill="rgba(0,255,200,0.06)"><animate attributeName="r" values="5;6;5" dur="2s" repeatCount="indefinite"/></circle>
+<!-- Corner nodes -->
+<circle cx="24" cy="6" r="2" fill="#00ffcc" opacity="0.7"><animate attributeName="opacity" values="0.7;1;0.7" dur="1.5s" repeatCount="indefinite"/></circle>
+<circle cx="40" cy="15" r="2" fill="#ff2d95" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="0.3s"/></circle>
+<circle cx="40" cy="33" r="2" fill="#00e5ff" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="0.6s"/></circle>
+<circle cx="24" cy="42" r="2" fill="#b44dff" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="0.9s"/></circle>
+<circle cx="8" cy="33" r="2" fill="#00ffcc" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="1.2s"/></circle>
+<circle cx="8" cy="15" r="2" fill="#ff2d95" opacity="0.5"><animate attributeName="opacity" values="0.5;0.9;0.5" dur="2s" repeatCount="indefinite" begin="1.5s"/></circle>
+<!-- Data pulse traveling along edges -->
+<circle r="1.5" fill="#00ffcc"><animateMotion dur="3s" repeatCount="indefinite" path="M24,6 L40,15 L40,33 L24,42 L8,33 L8,15 Z"/></circle>
+<!-- Inner crawl symbol -->
+<path d="M20 21L24 17L28 21M20 27L24 31L28 27" stroke="#00ffcc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+<line x1="24" y1="17" x2="24" y2="31" stroke="#00ffcc" stroke-width="1" opacity="0.4"/>
+</svg></div>NEONCRAWL</a><p>Production-level data extraction &amp; delivery.</p></div>
+        <div class="flinks"><a href="#how">Process</a><a href="#svc">Services</a><a href="#ind">Industries</a><a href="#tech">Technology</a><a href="#contact">Contact</a></div>
+    </div>
+</footer>
+
+<script>
+// MATRIX RAIN - cyberpunk green
+(function(){
+    const c=document.getElementById('matrixCanvas'),ctx=c.getContext('2d');
+    let w,h,cols,drops;
+    const chars='01{}[]<>/\\|SCRAPE DATA EXTRACT PROXY CRAWL NODE BYPASS PARSE'.split('');
+    function init(){w=c.width=innerWidth;h=c.height=innerHeight;cols=Math.floor(w/16);drops=Array(cols).fill(1)}
+    init();
+    function draw(){
+        ctx.fillStyle='rgba(5,0,10,0.05)';ctx.fillRect(0,0,w,h);
+        ctx.font='12px JetBrains Mono,monospace';
+        for(let i=0;i<cols;i++){
+            const t=chars[Math.floor(Math.random()*chars.length)];
+            // Random neon colors
+            const colors=['#00ffcc','#ff2d95','#7b61ff','#00e5ff'];
+            ctx.fillStyle=colors[Math.floor(Math.random()*colors.length)];
+            ctx.fillText(t,i*16,drops[i]*16);
+            if(drops[i]*16>h&&Math.random()>.978)drops[i]=0;
+            drops[i]++
+        }
+    }
+    setInterval(draw,55);
+    addEventListener('resize',init)
+})();
+
+// PARTICLES with neon colors
+(function(){
+    const c=document.getElementById('particleCanvas'),ctx=c.getContext('2d');
+    let w,h,particles=[];
+    function init(){
+        w=c.width=innerWidth;h=c.height=innerHeight;particles=[];
+        const count=Math.min(Math.floor(w*h/18000),60);
+        for(let i=0;i<count;i++){
+            particles.push({x:Math.random()*w,y:Math.random()*h,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.5+.5,
+                color:['rgba(0,255,200,','rgba(255,45,149,','rgba(123,97,255,','rgba(0,229,255,'][Math.floor(Math.random()*4)]
+            })
+        }
+    }
+    init();
+    function draw(){
+        ctx.clearRect(0,0,w,h);
+        for(let i=0;i<particles.length;i++){
+            const p=particles[i];
+            p.x+=p.vx;p.y+=p.vy;
+            if(p.x<0)p.x=w;if(p.x>w)p.x=0;if(p.y<0)p.y=h;if(p.y>h)p.y=0;
+            ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.color+'0.5)';ctx.fill();
+            // Glow
+            ctx.beginPath();ctx.arc(p.x,p.y,p.r*3,0,Math.PI*2);ctx.fillStyle=p.color+'0.03)';ctx.fill();
+            for(let j=i+1;j<particles.length;j++){
+                const q=particles[j];const dx=p.x-q.x,dy=p.y-q.y,d=Math.sqrt(dx*dx+dy*dy);
+                if(d<100){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=p.color+(0.05*(1-d/100))+')';ctx.lineWidth=.5;ctx.stroke()}
+            }
+        }
+        requestAnimationFrame(draw);
+    }
+    draw();addEventListener('resize',init);
+})();
+
+// NAV
+const nav=document.getElementById('navbar');
+addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>40),{passive:true});
+// HAMBURGER
+const ham=document.getElementById('ham'),mn=document.getElementById('mobileNav');
+ham.onclick=()=>{ham.classList.toggle('active');mn.classList.toggle('open');document.body.style.overflow=mn.classList.contains('open')?'hidden':''};
+function closeNav(){ham.classList.remove('active');mn.classList.remove('open');document.body.style.overflow=''}
+// REVEAL
+const obs=new IntersectionObserver(entries=>{entries.forEach((e,i)=>{if(e.isIntersecting){setTimeout(()=>e.target.classList.add('v'),i*60)}})},{threshold:0.08,rootMargin:'0px 0px -30px 0px'});
+document.querySelectorAll('.rv').forEach(el=>obs.observe(el));
+// COUNTER
+const cobs=new IntersectionObserver(entries=>{entries.forEach(e=>{if(!e.isIntersecting)return;e.target.querySelectorAll('.stat-n').forEach(el=>{const target=parseFloat(el.dataset.target);const suffix=el.dataset.suffix||'';const isFloat=target%1!==0;let current=0;const step=target/40;const timer=setInterval(()=>{current+=step;if(current>=target){current=target;clearInterval(timer)}el.textContent=(isFloat?current.toFixed(1):Math.floor(current))+suffix},30)});cobs.unobserve(e.target)})},{threshold:0.5});
+document.querySelectorAll('.stats-inner').forEach(el=>cobs.observe(el));
+// SMOOTH SCROLL
+// SAMPLE DATA TABLE
+const sampleData=[
+{n:"Motorola g57 Power | 8GB RAM 128GB",b:"Motorola",m:"17,999",p:"17,999",d:"-",r:"4.7"},
+{n:"Dubstep Flickstick Smart Selfie Stick",b:"Dubstep",m:"1,499",p:"309",d:"79% OFF",r:"3.7"},
+{n:"JioBharat V4 | 1.8\" Display | 1000mAh",b:"Jio",m:"1,999",p:"698",d:"65% OFF",r:"3.5"},
+{n:"Motorola g67 Power | 8GB RAM 128GB",b:"Motorola",m:"18,999",p:"18,999",d:"-",r:"4.8"},
+{n:"Samsung Galaxy M17 | 8GB RAM 128GB",b:"Samsung",m:"20,999",p:"18,499",d:"11% OFF",r:"4.6"},
+{n:"Samsung Galaxy M56 | 8GB RAM 256GB",b:"Samsung",m:"36,999",p:"24,499",d:"33% OFF",r:"4.7"},
+{n:"realme P4x | 6GB RAM | 7000mAh Battery",b:"realme",m:"21,999",p:"18,598",d:"15% OFF",r:"4.7"},
+{n:"Kratos K2 Selfie Stick with Tripod 70cm",b:"Kratos",m:"1,999",p:"399",d:"80% OFF",r:"-"},
+{n:"Portronics Swipe 2 Screen Cleaner Red",b:"Portronics",m:"399",p:"99",d:"75% OFF",r:"4.1"},
+{n:"Nokia 110 4G | 1.77\" Display | Dual SIM",b:"NOKIA",m:"3,299",p:"2,598",d:"21% OFF",r:"-"},
+{n:"Samsung Galaxy F06 | 4GB 128GB | 50MP",b:"Samsung",m:"15,499",p:"12,399",d:"20% OFF",r:"4.5"},
+{n:"Redmi A7 Pro | 4GB 128GB | 6300mAh",b:"Redmi",m:"27,999",p:"14,298",d:"48% OFF",r:"-"},
+{n:"Bestor iPhone 17 Transparent Magsafe Case",b:"Bestor",m:"1,499",p:"219",d:"85% OFF",r:"2.9"},
+{n:"Ambrane Mobile Adjustable Stand Black",b:"Ambrane",m:"499",p:"199",d:"60% OFF",r:"4.3"},
+{n:"Portronics Clamp M5 Universal Holder",b:"Portronics",m:"999",p:"442",d:"55% OFF",r:"4.3"}
+];
+const stb=document.getElementById('sample-tbody');
+sampleData.forEach(r=>{
+    const dv=r.d.includes('OFF')?parseInt(r.d):0;
+    const dc=dv>=50?'color:var(--pink)':dv>0?'color:var(--amber)':'color:var(--muted)';
+    const tr=document.createElement('tr');
+    tr.style.cssText='border-bottom:1px solid rgba(255,255,255,0.02)';
+    tr.innerHTML=`<td style="padding:9px 12px;color:var(--dim);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.n}</td><td style="padding:9px 12px;color:var(--dim);white-space:nowrap">${r.b}</td><td style="padding:9px 12px;font-family:'JetBrains Mono',monospace;color:var(--muted);font-size:10px;text-decoration:line-through">${r.m}</td><td style="padding:9px 12px;font-family:'JetBrains Mono',monospace;color:var(--neon);font-weight:600">${r.p}</td><td style="padding:9px 12px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;${dc}">${r.d}</td><td style="padding:9px 12px;color:${r.r!=='-'?'var(--amber)':'var(--muted)'};font-size:11px">${r.r!=='-'?'&#9733; '+r.r:'-'}</td>`;
+    tr.onmouseenter=function(){this.querySelectorAll('td').forEach(t=>t.style.background='rgba(0,255,200,0.02)')};
+    tr.onmouseleave=function(){this.querySelectorAll('td').forEach(t=>t.style.background='transparent')};
+    stb.appendChild(tr);
+});
+
+// SMOOTH SCROLL
+document.querySelectorAll('a[href^="#"]').forEach(a=>{a.onclick=e=>{e.preventDefault();const id=a.getAttribute('href');if(id==='#')return;const t=document.querySelector(id);if(t){window.scrollTo({top:t.getBoundingClientRect().top+pageYOffset-70,behavior:'smooth'})}}});
+// TYPING EFFECT
+const phrases=["Scrape all product prices from Amazon India daily","Extract 50K restaurant listings from Google Maps","Get competitor pricing data from 30 e-commerce sites","Pull job postings from LinkedIn for 500 companies","Scrape rental listings from MagicBricks for 10 cities","Extract review data from Swiggy for sentiment analysis","Get all supplier catalogs from Alibaba weekly"];
+let pi=0,ci=0,deleting=false;
+const typedEl=document.getElementById('typed');
+function typeLoop(){
+    const phrase=phrases[pi];
+    if(!deleting){
+        typedEl.textContent=phrase.substring(0,ci+1);
+        ci++;
+        if(ci===phrase.length){deleting=true;setTimeout(typeLoop,2000);return}
+        setTimeout(typeLoop,40+Math.random()*30);
+    }else{
+        typedEl.textContent=phrase.substring(0,ci-1);
+        ci--;
+        if(ci===0){deleting=false;pi=(pi+1)%phrases.length;setTimeout(typeLoop,400);return}
+        setTimeout(typeLoop,20);
+    }
+}
+setTimeout(typeLoop,1500);
+</script>
+
+<!-- WHATSAPP FLOAT -->
+<a href="https://wa.me/91XXXXXXXXXX?text=Hi%2C%20I%20need%20data%20extraction%20services" target="_blank" class="wa-float" aria-label="Chat on WhatsApp">
+    <div class="wa-pulse"></div>
+    <svg viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+</a>
+
+</body>
+</html>

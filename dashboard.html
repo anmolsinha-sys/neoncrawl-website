@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeonCrawl | Live Data Dashboard - Swiggy Instamart Scrape</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{--bg:#05000a;--surface:rgba(15,5,30,0.7);--card:#0d0818;--border:rgba(0,255,200,0.08);--text:#e0f0ff;--dim:#7a8ba8;--muted:#3a4a60;--neon:#00ffcc;--pink:#ff2d95;--purple:#b44dff;--cyan:#00e5ff;--amber:#fbbf24;--red:#f43f5e}
+        body{font-family:'Space Grotesk',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+        body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);opacity:.3}
+
+        /* HEADER */
+        .dash-header{padding:20px clamp(16px,3vw,32px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;position:sticky;top:0;background:rgba(5,0,10,0.92);backdrop-filter:blur(20px);z-index:100}
+        .dash-logo{display:flex;align-items:center;gap:10px;font-family:'Orbitron',sans-serif;font-weight:800;font-size:18px;color:var(--neon);text-decoration:none}
+        .dash-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+        .dash-title h1{font-size:clamp(14px,2vw,18px);font-weight:600;color:var(--text)}
+        .dash-title .live{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid rgba(0,255,200,0.2);border-radius:2px;font-size:10px;color:var(--neon);font-family:'Orbitron',sans-serif;font-weight:700;letter-spacing:2px}
+        .dash-title .live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--neon);animation:blink 1.5s ease-in-out infinite;box-shadow:0 0 6px var(--neon)}
+        @keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+        .back-link{color:var(--dim);text-decoration:none;font-size:13px;border:1px solid var(--border);padding:6px 14px;border-radius:4px;transition:all .3s}
+        .back-link:hover{color:var(--neon);border-color:var(--neon)}
+
+        /* LAYOUT */
+        .dash-body{padding:clamp(16px,3vw,32px);max-width:1400px;margin:0 auto}
+
+        /* STAT CARDS */
+        .stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:24px}
+        .scard{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:18px 16px;position:relative;overflow:hidden}
+        .scard::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--neon);opacity:.5}
+        .scard.pink::before{background:var(--pink)}
+        .scard.purple::before{background:var(--purple)}
+        .scard.cyan::before{background:var(--cyan)}
+        .scard.amber::before{background:var(--amber)}
+        .scard.red::before{background:var(--red)}
+        .scard-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:2px;font-family:'Orbitron',sans-serif;font-weight:600;margin-bottom:8px}
+        .scard-val{font-size:clamp(20px,3vw,28px);font-weight:800;font-family:'Orbitron',sans-serif}
+        .scard .neon{color:var(--neon);text-shadow:0 0 10px rgba(0,255,200,.3)}
+        .scard .pink-t{color:var(--pink);text-shadow:0 0 10px rgba(255,45,149,.3)}
+        .scard .purple-t{color:var(--purple);text-shadow:0 0 10px rgba(180,77,255,.3)}
+        .scard .cyan-t{color:var(--cyan);text-shadow:0 0 10px rgba(0,229,255,.3)}
+        .scard .amber-t{color:var(--amber);text-shadow:0 0 10px rgba(251,191,36,.3)}
+        .scard .red-t{color:var(--red)}
+        .scard-sub{font-size:11px;color:var(--muted);margin-top:4px}
+
+        /* CHART SECTIONS */
+        .charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+        .chart-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:20px}
+        .chart-title{font-family:'Orbitron',sans-serif;font-size:11px;color:var(--neon);text-transform:uppercase;letter-spacing:2px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+        .chart-title::before{content:'';width:3px;height:14px;background:var(--neon);border-radius:1px;box-shadow:0 0 6px var(--neon)}
+
+        /* BAR CHART */
+        .bar-chart{display:flex;flex-direction:column;gap:8px}
+        .bar-row{display:flex;align-items:center;gap:10px}
+        .bar-label{width:120px;font-size:12px;color:var(--dim);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+        .bar-track{flex:1;height:24px;background:rgba(255,255,255,0.02);border-radius:2px;position:relative;overflow:hidden}
+        .bar-fill{height:100%;border-radius:2px;position:relative;transition:width 1.5s cubic-bezier(.16,1,.3,1);width:0}
+        .bar-fill.neon-bg{background:linear-gradient(90deg,rgba(0,255,200,0.15),rgba(0,255,200,0.3));border-right:2px solid var(--neon);box-shadow:inset 0 0 10px rgba(0,255,200,0.05)}
+        .bar-fill.pink-bg{background:linear-gradient(90deg,rgba(255,45,149,0.15),rgba(255,45,149,0.3));border-right:2px solid var(--pink)}
+        .bar-fill.purple-bg{background:linear-gradient(90deg,rgba(180,77,255,0.15),rgba(180,77,255,0.3));border-right:2px solid var(--purple)}
+        .bar-fill.cyan-bg{background:linear-gradient(90deg,rgba(0,229,255,0.15),rgba(0,229,255,0.3));border-right:2px solid var(--cyan)}
+        .bar-fill.amber-bg{background:linear-gradient(90deg,rgba(251,191,36,0.15),rgba(251,191,36,0.3));border-right:2px solid var(--amber)}
+        .bar-val{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--dim);width:50px;text-align:right;flex-shrink:0}
+
+        /* DONUT */
+        .donut-area{display:flex;align-items:center;gap:24px;justify-content:center;flex-wrap:wrap}
+        .donut-svg{width:160px;height:160px;transform:rotate(-90deg);flex-shrink:0}
+        .donut-legend{display:flex;flex-direction:column;gap:6px}
+        .donut-legend-item{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+        .donut-legend-item .dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+        /* TABLE */
+        .table-card{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:20px;margin-bottom:24px;overflow-x:auto}
+        table{width:100%;border-collapse:collapse;font-size:12px}
+        th{text-align:left;padding:10px 12px;font-family:'Orbitron',sans-serif;font-size:9px;color:var(--neon);text-transform:uppercase;letter-spacing:2px;font-weight:700;border-bottom:1px solid var(--border);white-space:nowrap;position:sticky;top:0;background:var(--card)}
+        td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.02);color:var(--dim);white-space:nowrap;max-width:250px;overflow:hidden;text-overflow:ellipsis}
+        tr:hover td{background:rgba(0,255,200,0.02);color:var(--text)}
+        .stock-yes{color:var(--neon);font-weight:600}
+        .stock-no{color:var(--red);font-weight:600}
+        .discount-badge{display:inline-block;padding:2px 6px;border-radius:2px;font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace}
+        .discount-badge.hot{background:rgba(255,45,149,0.1);color:var(--pink);border:1px solid rgba(255,45,149,0.2)}
+        .discount-badge.warm{background:rgba(251,191,36,0.1);color:var(--amber);border:1px solid rgba(251,191,36,0.2)}
+        .discount-badge.none{color:var(--muted)}
+        .price{font-family:'JetBrains Mono',monospace;font-weight:600}
+        .price-mrp{text-decoration:line-through;color:var(--muted);font-size:10px;margin-left:4px}
+        .rating{display:inline-flex;align-items:center;gap:3px}
+        .rating .star{color:var(--amber);font-size:11px}
+
+        /* SOURCE BADGE */
+        .source-bar{margin-bottom:24px;padding:14px 18px;background:var(--card);border:1px solid var(--border);border-radius:4px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+        .source-bar .src-label{font-family:'Orbitron',sans-serif;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:2px}
+        .src-tag{padding:4px 10px;border:1px solid var(--border);border-radius:2px;font-size:11px;color:var(--dim);font-family:'JetBrains Mono',monospace}
+        .src-tag.highlight{border-color:rgba(0,255,200,0.2);color:var(--neon)}
+
+        /* RESPONSIVE */
+        @media(max-width:1024px){.stat-row{grid-template-columns:repeat(3,1fr)}.charts-row{grid-template-columns:1fr}}
+        @media(max-width:640px){.stat-row{grid-template-columns:repeat(2,1fr)}.bar-label{width:80px;font-size:10px}.dash-header{flex-direction:column;align-items:flex-start}}
+    </style>
+</head>
+<body>
+
+<div class="dash-header">
+    <div class="dash-title">
+        <a href="index.html" class="dash-logo">NEONCRAWL</a>
+        <h1>Swiggy Instamart - Live Scrape Dashboard</h1>
+        <span class="live">LIVE DATA</span>
+    </div>
+    <a href="index.html" class="back-link">Back to Home</a>
+</div>
+
+<div class="dash-body">
+
+<!-- Source info -->
+<div class="source-bar">
+    <span class="src-label">Source</span>
+    <span class="src-tag highlight">swiggy.com/instamart</span>
+    <span class="src-label">Location</span>
+    <span class="src-tag">Bangalore</span>
+    <span class="src-label">Scraped</span>
+    <span class="src-tag">16 June 2026</span>
+    <span class="src-label">Method</span>
+    <span class="src-tag">Playwright + Proxy Rotation</span>
+</div>
+
+<!-- Stat cards -->
+<div class="stat-row">
+    <div class="scard"><div class="scard-label">Total Records</div><div class="scard-val neon" id="c-total">0</div><div class="scard-sub">Products scraped</div></div>
+    <div class="scard pink"><div class="scard-label">Unique Brands</div><div class="scard-val pink-t" id="c-brands">0</div><div class="scard-sub">Distinct manufacturers</div></div>
+    <div class="scard purple"><div class="scard-label">Categories</div><div class="scard-val purple-t" id="c-cats">0</div><div class="scard-sub">Product categories</div></div>
+    <div class="scard cyan"><div class="scard-label">Avg Price</div><div class="scard-val cyan-t" id="c-avg">0</div><div class="scard-sub">Across all products</div></div>
+    <div class="scard amber"><div class="scard-label">In Stock</div><div class="scard-val amber-t" id="c-stock">0</div><div class="scard-sub">Available products</div></div>
+    <div class="scard red"><div class="scard-label">Out of Stock</div><div class="scard-val red-t" id="c-oos">0</div><div class="scard-sub">Unavailable</div></div>
+</div>
+
+<!-- Charts -->
+<div class="charts-row">
+    <div class="chart-card">
+        <div class="chart-title">Top 10 Categories</div>
+        <div class="bar-chart" id="cat-chart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">Top 12 Brands</div>
+        <div class="bar-chart" id="brand-chart"></div>
+    </div>
+</div>
+
+<div class="charts-row">
+    <div class="chart-card">
+        <div class="chart-title">Price Distribution</div>
+        <div class="bar-chart" id="price-chart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">Discount Distribution</div>
+        <div class="bar-chart" id="discount-chart"></div>
+    </div>
+</div>
+
+<div class="charts-row">
+    <div class="chart-card">
+        <div class="chart-title">Top Super Categories</div>
+        <div class="bar-chart" id="super-chart"></div>
+    </div>
+    <div class="chart-card">
+        <div class="chart-title">Stock Status</div>
+        <div class="donut-area">
+            <svg class="donut-svg" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="16"/>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#00ffcc" stroke-width="16" stroke-dasharray="232 82" stroke-linecap="butt" id="donut-stock" opacity="0.8"><animate attributeName="stroke-dashoffset" from="314" to="0" dur="1.5s" fill="freeze"/></circle>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#f43f5e" stroke-width="16" stroke-dasharray="82 232" stroke-dashoffset="-232" stroke-linecap="butt" opacity="0.8"><animate attributeName="stroke-dashoffset" from="-314" to="-232" dur="1.5s" fill="freeze"/></circle>
+                <text x="60" y="56" text-anchor="middle" fill="#e0f0ff" font-family="Orbitron" font-size="14" font-weight="800">74.1%</text>
+                <text x="60" y="72" text-anchor="middle" fill="#7a8ba8" font-size="8" font-family="Space Grotesk">In Stock</text>
+            </svg>
+            <div class="donut-legend">
+                <div class="donut-legend-item"><div class="dot" style="background:#00ffcc"></div>In Stock: 26,413 (74.1%)</div>
+                <div class="donut-legend-item"><div class="dot" style="background:#f43f5e"></div>Out of Stock: 9,226 (25.9%)</div>
+                <div class="donut-legend-item"><div class="dot" style="background:#fbbf24"></div>With Rating: 25,216 (70.8%)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sample data table -->
+<div class="table-card">
+    <div class="chart-title" style="margin-bottom:14px">Sample Extracted Data (30 of 35,639 Records)</div>
+    <div style="overflow-x:auto;max-height:600px;overflow-y:auto">
+    <table>
+        <thead><tr><th>#</th><th>Product Name</th><th>Brand</th><th>Category</th><th>MRP</th><th>Price</th><th>Discount</th><th>Rating</th><th>Stock</th></tr></thead>
+        <tbody id="data-table"></tbody>
+    </table>
+    </div>
+</div>
+
+</div>
+
+<script>
+const D = {"total":35639,"brands":2283,"categories":287,"superCategories":40,"avgPrice":468.38,"medianPrice":186,"avgDiscount":222.82,"inStock":26413,"outOfStock":9226,"withRating":25216,"topBrands":[["Amul",595],["NOICE",559],["Supreme Harvest",401],["Prasuma",377],["Britannia",286],["Cadbury",251],["Milky Mist",244],["Hershey's",204],["Wow! Momo",184],["Epigamia",177],["Raw Pressery",173],["organic tattva",165]],"topCategories":[["Ice Creams",1454],["Chips",1292],["Milk Based Drinks",1136],["Non Veg Frozen Food",946],["Juices and Fruit Drinks",747],["Veg Frozen Food",676],["Namkeens",643],["Face and Lip Care",602],["Paper Disposable",557],["Fruits",548]],"topSuperCategories":[["Instant Food",2492],["Dairy & Eggs",2466],["Snacks",2188],["Cold Drinks",2116],["Fruits & Veg",1787],["Ice Cream",1739],["Electronics",1707],["Bath & Body",1678],["Biscuits",1635],["Tea & Coffee",1556]],"priceBuckets":{"Under 100":9861,"100-500":19783,"500-1K":3770,"1K-5K":1938,"5K-20K":227,"20K+":60},"discountBuckets":{"No discount":6445,"1-20%":17252,"21-40%":7197,"41-60%":3299,"61-80%":1176,"80%+":270},"sample":[{"name":"Motorola g57 Power | 8 GB RAM & 128 GB Storage","brand":"Motorola","category":"Mobiles","mrp":"17999","price":"17999","discount":"-","rating":"4.7","stock":"True"},{"name":"Dubstep Flickstick Smart Selfie Stick 360 Degree","brand":"Dubstep","category":"Phone Accessories","mrp":"1499","price":"309","discount":"79% OFF","rating":"3.7","stock":"True"},{"name":"JioBharat V4 | 1.8\" Display | 1000 mAh Battery","brand":"Jio","category":"Mobiles","mrp":"1999","price":"698","discount":"65% OFF","rating":"3.5","stock":"True"},{"name":"Motorola g67 Power | 8 GB RAM & 128 GB Storage","brand":"Motorola","category":"Mobiles","mrp":"18999","price":"18999","discount":"-","rating":"4.8","stock":"True"},{"name":"Gizga Essentials 11 in 1 Cleaning Kit","brand":"Gizga","category":"Accessories","mrp":"499","price":"209","discount":"58% OFF","rating":"-","stock":"True"},{"name":"Motorola Edge 60 Fusion | 8 GB RAM & 128 GB","brand":"Motorola","category":"Mobiles","mrp":"24999","price":"22998","discount":"8% OFF","rating":"-","stock":"True"},{"name":"Samsung Galaxy M17 | 8 GB RAM & 128 GB Storage","brand":"Samsung","category":"Mobiles","mrp":"20999","price":"18499","discount":"11% OFF","rating":"4.6","stock":"True"},{"name":"Samsung Galaxy M56 | 8 GB RAM & 256 GB Storage","brand":"Samsung","category":"Mobiles","mrp":"36999","price":"24499","discount":"33% OFF","rating":"4.7","stock":"True"},{"name":"realme P4x | 6 GB RAM & 128 GB Storage | 7000mAh","brand":"realme","category":"Mobiles","mrp":"21999","price":"18598","discount":"15% OFF","rating":"4.7","stock":"True"},{"name":"Kratos K2 Selfie Stick with Tripod - 70 Cms Long","brand":"Kratos","category":"Accessories","mrp":"1999","price":"399","discount":"80% OFF","rating":"-","stock":"True"},{"name":"Nokia 110 4G | 1.77\" Display | 1450 mAh Battery","brand":"NOKIA","category":"Mobiles","mrp":"3299","price":"2598","discount":"21% OFF","rating":"-","stock":"True"},{"name":"Portronics Swipe 2 Screen Cleaner & Duster - Red","brand":"Portronics","category":"Accessories","mrp":"399","price":"99","discount":"75% OFF","rating":"4.1","stock":"True"},{"name":"Samsung Galaxy M17 | 6 GB RAM & 128 GB Storage","brand":"Samsung","category":"Mobiles","mrp":"19499","price":"16499","discount":"15% OFF","rating":"4.7","stock":"True"},{"name":"Samsung Galaxy F06 | 4 GB RAM & 128 GB Storage","brand":"Samsung","category":"Mobiles","mrp":"15499","price":"12399","discount":"20% OFF","rating":"4.5","stock":"True"},{"name":"Redmi A7 Pro | 4 GB RAM & 128 GB | 6300 mAh","brand":"Redmi","category":"Mobiles","mrp":"27999","price":"14298","discount":"48% OFF","rating":"-","stock":"True"},{"name":"Bestor iPhone 17 Transparent Magsafe Back Case","brand":"Bestor","category":"Cases","mrp":"1499","price":"219","discount":"85% OFF","rating":"2.9","stock":"True"},{"name":"Ambrane Mobile Adjustable Stand 0-135 Perfect View","brand":"Ambrane","category":"Accessories","mrp":"499","price":"199","discount":"60% OFF","rating":"4.3","stock":"True"},{"name":"Portronics Mobot 4 360 Degree Mobile Holder Black","brand":"Portronics","category":"Accessories","mrp":"499","price":"199","discount":"60% OFF","rating":"4.2","stock":"True"},{"name":"Samsung Galaxy M17e | 4 GB RAM & 128 GB | 6000mAh","brand":"Samsung","category":"Mobiles","mrp":"18999","price":"13499","discount":"28% OFF","rating":"-","stock":"True"},{"name":"Gizga Essentials 10 in 1 Cleaning Kit","brand":"Gizga","category":"Accessories","mrp":"499","price":"279","discount":"44% OFF","rating":"-","stock":"True"},{"name":"JioPhone Prima2 | 2.4\" Display | 2000 mAh","brand":"Jio","category":"Mobiles","mrp":"4199","price":"2698","discount":"35% OFF","rating":"3.9","stock":"True"},{"name":"Portronics Clamp M5 Universal Mobile Holder Black","brand":"Portronics","category":"Accessories","mrp":"999","price":"442","discount":"55% OFF","rating":"4.3","stock":"True"},{"name":"Tizum Car Mobile Phone Holder Stand Mount","brand":"Tizum","category":"Accessories","mrp":"399","price":"259","discount":"35% OFF","rating":"-","stock":"True"},{"name":"Gizga 3-in-1 Screen Cleaning Kit 150ml Spray","brand":"Gizga","category":"Accessories","mrp":"299","price":"189","discount":"36% OFF","rating":"-","stock":"True"},{"name":"Tizum Multi Angle Foldable Mobile & Tablet Stand","brand":"Gizga","category":"Accessories","mrp":"299","price":"99","discount":"66% OFF","rating":"-","stock":"True"},{"name":"Motorola A200 | 1.8\" Display | 800 mAh Battery","brand":"Motorola","category":"Mobiles","mrp":"1549","price":"1098","discount":"29% OFF","rating":"3.9","stock":"True"},{"name":"Ambrane Tabletop Mobile Adjustable Stand Black","brand":"Ambrane","category":"Accessories","mrp":"499","price":"199","discount":"60% OFF","rating":"4.3","stock":"True"},{"name":"Samsung Galaxy M17 | 4 GB RAM & 128 GB Storage","brand":"Samsung","category":"Mobiles","mrp":"16499","price":"14499","discount":"12% OFF","rating":"4.5","stock":"True"},{"name":"Motorola g67 Power | 8 GB Parachute Edition","brand":"Motorola","category":"Mobiles","mrp":"18999","price":"18999","discount":"-","rating":"4.6","stock":"True"},{"name":"VIHOMI Premium Metal Lazy Bracket Mobile Holder","brand":"VIHOMI","category":"Accessories","mrp":"999","price":"229","discount":"77% OFF","rating":"3.4","stock":"True"}]};
+
+// Counter animation
+function animateCounter(id,target,prefix='',suffix=''){
+    const el=document.getElementById(id);
+    const isFloat=String(target).includes('.');
+    let current=0;const step=target/50;
+    const timer=setInterval(()=>{
+        current+=step;
+        if(current>=target){current=target;clearInterval(timer)}
+        el.textContent=prefix+(isFloat?current.toFixed(2):Math.floor(current).toLocaleString())+suffix;
+    },25);
+}
+animateCounter('c-total',D.total);
+animateCounter('c-brands',D.brands);
+animateCounter('c-cats',D.categories);
+animateCounter('c-avg',D.avgPrice,'Rs ');
+animateCounter('c-stock',D.inStock);
+animateCounter('c-oos',D.outOfStock);
+
+// Bar chart builder
+function buildBars(containerId,data,maxVal,colorClass){
+    const el=document.getElementById(containerId);
+    data.forEach(([label,val],i)=>{
+        const pct=(val/maxVal*100).toFixed(1);
+        const row=document.createElement('div');row.className='bar-row';
+        row.innerHTML=`<div class="bar-label">${label}</div><div class="bar-track"><div class="bar-fill ${colorClass}" style="width:0" data-w="${pct}%"></div></div><div class="bar-val">${val.toLocaleString()}</div>`;
+        el.appendChild(row);
+    });
+    // Animate after small delay
+    setTimeout(()=>{
+        el.querySelectorAll('.bar-fill').forEach(b=>{b.style.width=b.dataset.w});
+    },300);
+}
+
+buildBars('cat-chart',D.topCategories,D.topCategories[0][1],'neon-bg');
+buildBars('brand-chart',D.topBrands,D.topBrands[0][1],'pink-bg');
+buildBars('super-chart',D.topSuperCategories,D.topSuperCategories[0][1],'cyan-bg');
+
+// Price distribution
+const priceData=Object.entries(D.priceBuckets);
+const priceMax=Math.max(...priceData.map(d=>d[1]));
+buildBars('price-chart',priceData,priceMax,'purple-bg');
+
+// Discount distribution
+const discData=Object.entries(D.discountBuckets);
+const discMax=Math.max(...discData.map(d=>d[1]));
+buildBars('discount-chart',discData,discMax,'amber-bg');
+
+// Table
+const tbody=document.getElementById('data-table');
+D.sample.forEach((r,i)=>{
+    const discClass=r.discount.includes('OFF')?(parseInt(r.discount)>=50?'hot':'warm'):'none';
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${i+1}</td><td style="max-width:280px">${r.name}</td><td>${r.brand}</td><td>${r.category}</td><td class="price">${Number(r.mrp).toLocaleString()}</td><td class="price" style="color:var(--neon)">${Number(r.price).toLocaleString()}</td><td><span class="discount-badge ${discClass}">${r.discount}</span></td><td>${r.rating!=='-'?'<span class="rating"><span class="star">&#9733;</span>'+r.rating+'</span>':'-'}</td><td class="${r.stock==='True'?'stock-yes':'stock-no'}">${r.stock==='True'?'IN STOCK':'OOS'}</td>`;
+    tbody.appendChild(tr);
+});
+</script>
+</body>
+</html>
